@@ -1,0 +1,19 @@
+{
+  "name": "mini-carrera",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "apk": "bash android/build.sh",
+    "web": "node build.mjs && mkdir -p docs && cp dist/index.html docs/index.html && touch docs/.nojekyll"
+  },
+  "dependencies": {
+    "@fontsource/space-grotesk": "^6.0.2",
+    "@fontsource/unbounded": "^6.0.2",
+    "crashcat": "^0.0.3",
+    "esbuild": "^0.28.2",
+    "mqtt": "^5.18.1",
+    "three": "^0.185.1"
+  }
+}

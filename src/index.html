@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mini Carrera</title>
+<meta name="claude:search" content="Juego de carreras en 3D para el teléfono: el auto acelera solo y se dirige deslizando el dedo a izquierda o derecha. Un garaje con nueve carrocerías (retro, compacto, deportivo, cupé, furgoneta y camionetas) y nueve colores. Modo online: se crea una sala y los amigos entran con un enlace. Contrarreloj o carrera contra tres bots en cuatro dificultades, y un editor para dibujar y guardar pistas propias. Guarda los mejores tiempos de cada pista. Estilo low poly visto desde arriba; basado en el Starter Kit Racing de Kenney.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#3c9270">
+<style>
+@font-face{font-family:Unbounded;font-weight:900;src:url(%FONT_TITLE%) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;src:url(%FONT_TEXT%) format("woff2")}
+:root{color-scheme:dark;--yellow:#ffc83d;--teal:#008f79;--night:#101211}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:#adb2ba;color:#fff;font:700 16px/1.4 "Space Grotesk",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas,#zone{position:fixed;inset:0;display:block;touch-action:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;text-align:center;padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 28px)}
+[data-mode=loading] #loading,[data-mode=error] #error,[data-mode=menu] #start,[data-mode=garage] #garage,[data-mode=lobby] #lobby,[data-mode=web] #web,[data-mode=race] #hud,[data-mode=done] #done,[data-mode=tracks] #tracks,[data-mode=editor] #editor{display:flex}
+#zone,#bar{display:none}[data-mode=race] #zone{display:block}
+h1,.big{font:900 44px/1.02 Unbounded,system-ui,sans-serif;margin:0;letter-spacing:-.02em}
+h1,#hud{text-shadow:0 3px 0 rgb(30 50 45/.35)}
+p{margin:0}
+button{font:inherit;color:#fff;cursor:pointer;border:0;touch-action:manipulation}
+.main{width:100%;max-width:340px;min-height:66px;border-radius:20px;background:var(--teal);border:3px solid rgb(255 255 255/.6);box-shadow:inset 0 -5px 0 rgb(0 0 0/.2);font:900 20px Unbounded,system-ui,sans-serif}
+.main:active{transform:translateY(2px);box-shadow:none}
+.link{background:none;min-height:48px;padding:0 24px;margin-top:8px}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+#loading,#error{justify-content:center;background:#3c9270}
+#start{justify-content:space-between}
+#best{margin-top:10px;font-size:17px;text-shadow:0 1px 3px rgb(20 40 35/.7)}
+#start .bottom{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;gap:14px}
+fieldset{display:flex;gap:14px;border:0;margin:0;padding:0}
+fieldset label{position:relative;width:54px;height:54px}
+fieldset input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+fieldset i{display:block;height:100%;border-radius:50%;background:var(--c);border:4px solid rgb(255 255 255/.55);box-shadow:0 3px 0 rgb(30 50 45/.35)}
+fieldset :checked+i{border-color:#fff;transform:scale(1.14)}
+fieldset :focus-visible+i{outline:3px solid #fff;outline-offset:3px}
+.credit{font-size:13px;text-shadow:0 1px 3px rgb(20 40 35/.8)}
+#hud,#hud *{pointer-events:none}
+#clock{font-variant-numeric:tabular-nums}
+#lap{font-size:18px;margin-top:4px}
+#split{font:900 30px Unbounded,system-ui,sans-serif;color:var(--yellow);margin-top:18px;opacity:0}
+#hint{margin-top:auto;margin-bottom:9vh;padding:12px 20px;border-radius:16px;background:rgb(16 18 17/.72);text-shadow:none;transition:opacity .3s;max-width:320px}
+#hint.gone{opacity:0}
+#bar{position:fixed;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);gap:8px}
+[data-mode=race] #bar{display:flex}
+#bar button{width:46px;height:46px;border-radius:50%;background:rgb(16 18 17/.5);display:grid;place-items:center}
+#bar svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:inline}
+#stick{position:fixed;width:156px;height:60px;margin:-30px 0 0 -78px;border-radius:30px;background:rgb(255 255 255/.14);border:2px solid rgb(255 255 255/.35);pointer-events:none}
+#knob{position:absolute;inset:4px 54px;border-radius:50%;background:rgb(255 255 255/.55)}
+#done{background:rgb(12 14 13/.93);overflow-y:auto;justify-content:safe center;gap:14px}
+#done .big{font-variant-numeric:tabular-nums;margin-top:4px}
+#badge{padding:7px 18px;border-radius:99px;background:#303533}
+#badge.record{background:var(--yellow);color:#201800}
+#laps{white-space:pre-wrap;color:#c3cbc8}
+#done .main{margin-top:10px}
+ol{list-style:none;margin:6px 0 0;padding:0;width:100%;max-width:340px;display:grid;gap:6px}
+li{display:flex;gap:16px;padding:9px 18px;border-radius:14px;background:#1e2221;text-align:left;font-variant-numeric:tabular-nums}
+li span{color:#a3aeaa;width:28px}
+li.mine{background:var(--yellow);color:#201800}li.mine span{color:inherit}
+@media(max-height:560px){h1,.big{font-size:32px}.screen{padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:calc(env(safe-area-inset-bottom) + 14px)}#start .bottom{gap:12px}ol{display:none}#hint{margin-bottom:2vh}}
+
+.pickrow{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:6px 16px 6px 10px;border-radius:18px;background:rgb(16 18 17/.78);text-align:left}
+.pickrow svg{width:46px;height:46px;flex:none}#car-dot{width:32px;height:32px;margin:7px;border-radius:50%;border:3px solid #fff;flex:none}
+.pickrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickrow em{font-style:normal;color:var(--yellow)}
+#levels{width:100%;gap:4px;padding:4px;border-radius:18px;background:rgb(16 18 17/.78)}
+#levels label{flex:1;width:auto;height:46px}
+#levels i{display:grid;place-items:center;height:100%;border:0;border-radius:14px;background:none;box-shadow:none;font-style:normal;font-size:15px;transform:none}
+#levels :checked+i{background:#fff;color:#1b1f1d}
+#place{font:900 22px Unbounded,system-ui,sans-serif;color:var(--yellow);margin-top:8px}
+#count{position:absolute;top:38%;font:900 110px/1 Unbounded,system-ui,sans-serif}
+#tracks,#editor{background:#2f7a5d;gap:14px}
+#tracks h2,#editor h2{font:900 26px/1.1 Unbounded,system-ui,sans-serif;margin:0}
+#track-list{flex:1;min-height:0;overflow-y:auto;align-content:start;gap:10px;margin:0}
+#track-list li{padding:6px;gap:6px;background:#1f5641;align-items:center}
+.pick{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left;background:none;padding:6px;border-radius:10px}
+.pick[aria-current]{box-shadow:0 0 0 3px var(--yellow)}
+.pick svg{width:64px;height:64px;flex:none}
+.pick span{min-width:0;width:auto;color:#fff}.pick b{display:block;overflow-wrap:anywhere}.pick small{font-size:14px;color:#c4e0d4}
+#track-list div{display:grid;gap:6px}
+.small{padding:0 14px}
+#track-list div button,.tools button{min-height:44px;padding:0 12px;border-radius:12px;background:#17432f;font-size:15px}
+button:disabled{opacity:.4}
+#editor{gap:10px;padding-top:calc(env(safe-area-inset-top) + 16px);padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
+#grid{flex:1;min-height:0;width:100%;max-width:520px;touch-action:none}
+#tip{min-height:24px}
+.tools{display:flex;gap:8px;width:100%;max-width:340px}.tools button{flex:1}
+#name{width:100%;max-width:340px;height:48px;padding:0 16px;border:0;border-radius:14px;background:#fff;color:#1b1f1d;font:inherit;user-select:text;-webkit-user-select:text}
+#editor .main{min-height:56px}#editor .link{margin:0;min-height:44px}
+li b{flex:1}li em{font-style:normal;margin-left:auto}#table li:not(:has(b)) em{margin-left:0}
+@media(max-height:680px){h1{font-size:34px}#start .bottom{gap:9px}}
+#garage{justify-content:space-between}
+#garage h2{font:900 26px/1.1 Unbounded,system-ui,sans-serif;margin:0;text-shadow:0 3px 0 rgb(30 50 45/.35)}
+#garage .bottom{width:100%;max-width:340px;display:grid;gap:16px;justify-items:center}
+#garage .row{display:flex;align-items:center;width:100%;border-radius:18px;background:rgb(16 18 17/.78)}
+#chassis-name{flex:1;font-size:18px}
+#garage .row button{width:60px;height:60px;background:none;display:grid;place-items:center}
+#garage .row svg{width:26px;height:26px;fill:none;stroke:var(--yellow);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#colors{flex-wrap:wrap;justify-content:center;gap:12px;padding:14px;border-radius:18px;background:rgb(16 18 17/.78)}
+#colors label{width:46px;height:46px}
+#minimap{overflow:visible;position:absolute;left:calc(env(safe-area-inset-left) + 10px);top:calc(env(safe-area-inset-top) + 14px);width:min(25vw,130px);height:min(25vw,130px);padding:4px;border-radius:14px;background:rgb(16 18 17/.6)}
+@media(max-width:480px){#clock{font-size:36px;margin-left:19vw}#lap,#place{margin-left:19vw}}
+#levels{gap:0}#levels i{font-size:14px}#levels label{flex:1 1 auto}
+.go{display:flex;gap:10px;width:100%}.go .main{flex:1.5}#online{flex:1;background:var(--yellow);color:#201800;font-size:17px}
+#lobby,#web{justify-content:space-between}#lobby h2,#web h2{font:900 26px/1.1 Unbounded,system-ui,sans-serif;margin:0 0 6px;text-shadow:0 3px 0 rgb(30 50 45/.35)}
+#lobby{overflow-y:auto}#lobby-status{text-shadow:0 1px 3px rgb(20 40 35/.8)}
+#lobby .bottom{width:100%;max-width:340px;display:grid;gap:9px;margin-top:150px}
+#people{margin:0;max-height:176px;overflow-y:auto}#people li{align-items:center;gap:12px;padding:8px 14px;background:rgb(16 18 17/.78)}#people i{width:20px;height:20px;border-radius:50%;border:2px solid #fff}#people em{color:var(--yellow);font-size:14px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 14px;border-radius:14px;background:rgb(16 18 17/.78);text-align:left}
+.field input{width:170px;height:38px;padding:0 12px;border:0;border-radius:10px;background:#fff;color:#1b1f1d;font:inherit;user-select:text;-webkit-user-select:text}
+#lobby .main{min-height:56px;font-size:18px}#lobby .link{margin:0;min-height:44px}.invite{background:var(--yellow);color:#201800}
+#invite-link{font-size:13px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;text-shadow:0 1px 3px rgb(20 40 35/.8)}
+.card{padding:18px;border-radius:18px;background:rgb(16 18 17/.85);max-width:340px;display:grid;gap:10px}.card a{color:var(--yellow);overflow-wrap:anywhere}
+.online #restart{display:none}
+</style>
+</head>
+<body data-mode="loading">
+<div id="stage"></div>
+<div id="zone"></div>
+<div id="stick" hidden><div id="knob"></div></div>
+
+<div class="screen" id="loading"><h1>Mini Carrera</h1><p>Cargando el circuito…</p></div>
+<div class="screen" id="error"><h1>No arranca</h1><p>Este navegador no pudo abrir los gráficos 3D. Actualízalo o prueba con otro.</p></div>
+
+<main class="screen" id="start">
+  <div><h1>Mini<br>Carrera</h1><p id="best"></p></div>
+  <div class="bottom">
+    <button class="pickrow" id="open-tracks"><svg id="track-map" aria-hidden="true"></svg><span id="track-name"></span><em>Pistas</em></button>
+    <button class="pickrow" id="open-garage"><i id="car-dot"></i><span id="car-name"></span><em>Garaje</em></button>
+    <fieldset id="levels" aria-label="Rivales">
+      <label><input type="radio" name="level" value="none" id="level-none" aria-label="Sin bots"><i>Solo</i></label>
+      <label><input type="radio" name="level" value="easy" id="level-easy"><i>Fácil</i></label>
+      <label><input type="radio" name="level" value="medium" id="level-medium"><i>Medio</i></label>
+      <label><input type="radio" name="level" value="hard" id="level-hard"><i>Difícil</i></label>
+      <label><input type="radio" name="level" value="expert" id="level-expert"><i>Experto</i></label>
+    </fieldset>
+    <div class="go"><button class="main" id="play">Correr</button><button class="main" id="online">Online</button></div>
+    <p class="credit">Modelos y sonidos: Kenney (CC0)</p>
+  </div>
+</main>
+
+<div class="screen" id="hud">
+  <svg id="minimap" role="img" aria-label="Mapa de la pista"></svg>
+  <div class="big" id="clock">00:00</div>
+  <div id="lap">Vuelta 1/2</div>
+  <div id="place" hidden></div>
+  <div id="split"></div>
+  <div id="count"></div>
+  <p id="hint">Acelera solo. Desliza el dedo a la izquierda o a la derecha para girar</p>
+</div>
+<div id="bar">
+  <button id="mute" aria-label="Silenciar" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M17 8.5a5 5 0 0 1 0 7"/><path class="off" d="m17 9.500 5 5m0-5-5 5"/></svg></button>
+  <button id="restart" aria-label="Reiniciar"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/></svg></button>
+  <button id="home" aria-label="Volver al menú"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg></button>
+</div>
+
+<div class="screen" id="done">
+  <div><p id="outcome"></p><div class="big"><span id="score">0,00</span><br>segundos</div></div>
+  <p id="badge"></p>
+  <p id="laps"></p>
+  <button class="main" id="again">Otra vez</button>
+  <button class="link" id="menu">Volver al menú</button>
+  <ol id="table"></ol>
+</div>
+
+<div class="screen" id="web">
+  <h2>Jugar online</h2>
+  <div class="card"><p>El modo online funciona en la versión web. Ábrela, crea una sala y comparte el enlace con tus amigos:</p><p><a href="%WEB_URL%" target="_blank" rel="noopener">%WEB_URL%</a></p></div>
+  <button class="main" id="web-back">Volver</button>
+</div>
+
+<div class="screen" id="lobby">
+  <div class="top"><h2>Sala online</h2><p id="lobby-status" aria-live="polite"></p></div>
+  <div class="bottom">
+    <ol id="people"></ol>
+    <label class="field">Tu nombre <input id="nick" maxlength="14" autocomplete="off" placeholder="Amigo"></label>
+    <div class="field">Pista <b id="lobby-track"></b></div>
+    <div class="tools"><button id="lobby-garage">Garaje</button><button id="lobby-tracks">Cambiar pista</button></div>
+    <button class="main invite" id="invite">Invitar amigos</button>
+    <p id="invite-link"></p>
+    <button class="main" id="lobby-start">Empezar</button>
+    <button class="link" id="lobby-leave">Salir de la sala</button>
+  </div>
+</div>
+
+<div class="screen" id="garage">
+  <h2>Garaje</h2>
+  <div class="bottom">
+    <div class="row">
+      <button id="chassis-prev" aria-label="Auto anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <span id="chassis-name" aria-live="polite"></span>
+      <button id="chassis-next" aria-label="Auto siguiente"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <fieldset id="colors" aria-label="Color"></fieldset>
+    <button class="main" id="garage-back">Listo</button>
+  </div>
+</div>
+
+<div class="screen" id="tracks">
+  <h2>Pistas</h2>
+  <ol id="track-list"></ol>
+  <button class="main" id="new-track">Nueva pista</button>
+  <button class="link" id="tracks-back">Volver</button>
+</div>
+
+<div class="screen" id="editor">
+  <h2>Editor de pistas</h2>
+  <p id="tip" aria-live="polite"></p>
+  <svg id="grid" role="img" aria-label="Cuadrícula para dibujar la pista"></svg>
+  <div class="tools"><button id="undo">Deshacer</button><button id="clear">Borrar</button><button id="reverse">Invertir</button></div>
+  <input id="name" aria-label="Nombre de la pista" maxlength="24" autocomplete="off">
+  <button class="main" id="save">Guardar</button>
+  <button class="link" id="editor-back">Cancelar</button>
+</div>
+<script type="module">/*%SCRIPT%*/</script>
+</body>
+</html>
