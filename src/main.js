@@ -28,7 +28,8 @@ import empty from '../assets/decoration-empty.glb';
 import forest from '../assets/decoration-forest.glb';
 import tents from '../assets/decoration-tents.glb';
 
-const LAPS = 2;
+const MAX_LAPS = 20;
+const cleanLaps = ( v ) => Number.isInteger( v ) && v >= 1 && v <= MAX_LAPS ? v : 2;
 const STEP = 1 / 120; // paso fijo: el tiempo es igual de justo en cualquier teléfono
 const ZOOM = { menu: 2.1, garage: 2.7, lobby: 2.1, web: 2.1 };
 const COUNTDOWN = 1.8;
@@ -71,6 +72,7 @@ let times = load( 'tiempos2', {} ); // { idPista: [ mejores ] }
 const oldCar = load( 'auto', 'yellow' ); // hasta la versión 1.1 el auto era solo un color
 let car = load( 'auto2', { chassis: oldCar, color: oldCar } );
 if ( ! CHASSIS[ car?.chassis ] || ! COLORS[ car?.color ] ) car = { chassis: 'yellow', color: 'yellow' };
+let laps = cleanLaps( load( 'vueltas', 2 ) );
 let level = load( 'rivales', 'none' );
 if ( ! LEVELS[ level ] ) level = 'none';
 let nick = String( load( 'nombre', '' ) ).slice( 0, 14 );
@@ -200,7 +202,7 @@ async function init() {
 	cam.camera.zoom = ZOOM.menu;
 	cam.camera.updateProjectionMatrix();
 
-	const controls = new Controls( $( 'zone' ), $( 'stick' ), $( 'knob' ) );
+	const controls = new Controls( $( 'zone' ), $( 'left' ), $( 'right' ) );
 	const smoke = new SmokeTrails( scene );
 	const marks = new DriftMarks( scene, 'pendiente' );
 	const audio = new GameAudio();
@@ -317,7 +319,7 @@ async function init() {
 		cars.forEach( ( c, i ) => {
 
 			c.vehicle.reset( startPose( path, cars.length > 1 ? GRID[ i ] : 0 ) );
-			c.progress = new Progress( path, LAPS );
+			c.progress = new Progress( path, lapCount() );
 
 		} );
 
@@ -347,16 +349,66 @@ async function init() {
 
 	}
 
-	function showMenu() {
+	// En una sala, las vueltas las elige quien manda.
+	function lapCount() {
 
+		return room && ! room.isHost ? cleanLaps( room.host.info?.laps ) : laps;
+
+	}
+
+	const lapsText = ( n ) => n === 1 ? '1 vuelta' : `${ n } vueltas`;
+
+	// Hay récords por cada cantidad de vueltas; los de 2 usan solo el nombre de la pista.
+	const recordKey = ( id, n = lapCount() ) => n === 2 ? id : `${ id }/${ n }`;
+
+	function forgetTimes( id ) {
+
+		for ( let n = 1; n <= MAX_LAPS; n ++ ) delete times[ recordKey( id, n ) ];
+		save( 'tiempos2', times );
+
+	}
+
+	function drawBest() {
+
+		const best = times[ recordKey( track.id ) ]?.[ 0 ];
+		$( 'best' ).textContent = best ? `Tu récord a ${ lapsText( laps ) }: ${ seconds( best ) } s` : `Todavía sin récord a ${ lapsText( laps ) }`;
+
+	}
+
+	function drawLaps() {
+
+		const n = lapCount(), guest = room !== null && ! room.isHost;
+
+		for ( const box of document.querySelectorAll( '.laps' ) ) {
+
+			const [ less, more ] = box.querySelectorAll( 'button' );
+			box.querySelector( 'b' ).textContent = n;
+			less.hidden = more.hidden = guest;
+			less.disabled = n <= 1;
+			more.disabled = n >= MAX_LAPS;
+
+		}
+
+	}
+
+	function changeLaps( by ) {
+
+		laps = Math.max( 1, Math.min( MAX_LAPS, laps + by ) );
+		save( 'vueltas', laps );
+		drawLaps();
+		if ( room ) room.sendInfo(); else drawBest();
+
+	}
+
+	function showMenu() {
 
 		removeBots();
 		player.vehicle.model.rotation.y = 0;
 		player.vehicle.reset( menuPose( path ) );
 		player.progress = null;
 		cam.initialized = false;
-		const best = times[ track.id ]?.[ 0 ];
-		$( 'best' ).textContent = best ? `Tu récord: ${ seconds( best ) } segundos` : 'Todavía sin récord en esta pista';
+		drawBest();
+		drawLaps();
 		$( 'track-name' ).textContent = track.name;
 		$( 'car-name' ).textContent = CHASSIS[ car.chassis ].name;
 		$( 'car-dot' ).style.background = colorCss( car.color );
@@ -374,7 +426,7 @@ async function init() {
 	function drawHud() {
 
 		put( 'clock', clock( raceTime ) );
-		put( 'lap', `Vuelta ${ Math.min( LAPS, player.progress.lapTimes.length + 1 ) }/${ LAPS }` );
+		put( 'lap', `Vuelta ${ Math.min( player.progress.laps, player.progress.lapTimes.length + 1 ) }/${ player.progress.laps }` );
 		$( 'place' ).hidden = cars.length === 1;
 		if ( cars.length > 1 ) put( 'place', `${ ranking( cars ).indexOf( player ) + 1 }.º de ${ cars.length }` );
 		minimap.update( cars.map( ( c ) => c.vehicle.container.position ) );
@@ -412,11 +464,12 @@ async function init() {
 	function showResult() {
 
 		const t = Math.round( raceTime * 100 ) / 100;
-		const before = times[ track.id ] ?? [];
+		const key = recordKey( track.id, player.progress.laps );
+		const before = times[ key ] ?? [];
 		const list = [ ...before, t ].sort( ( a, b ) => a - b ).slice( 0, 5 );
 		if ( allTracks().some( ( t ) => t.id === track.id ) ) { // las pistas de un amigo no se guardan aquí
 
-			times[ track.id ] = list;
+			times[ key ] = list;
 			save( 'tiempos2', times );
 
 		}
@@ -424,7 +477,9 @@ async function init() {
 		const record = ! before.length || t < before[ 0 ];
 		$( 'badge' ).textContent = record ? 'Nuevo récord' : `A ${ seconds( t - before[ 0 ] ) } s de tu récord`;
 		$( 'badge' ).classList.toggle( 'record', record );
-		$( 'laps' ).textContent = player.progress.lapTimes.map( ( l, i ) => `Vuelta ${ i + 1 }: ${ seconds( l ) }` ).join( '   ' );
+		$( 'laps' ).textContent = player.progress.laps > 3
+			? `${ lapsText( player.progress.laps ) }, la mejor en ${ seconds( Math.min( ...player.progress.lapTimes ) ) }`
+			: player.progress.lapTimes.map( ( l, i ) => `Vuelta ${ i + 1 }: ${ seconds( l ) }` ).join( '   ' );
 
 		$( 'again' ).textContent = racing && ! room?.isHost ? 'Volver a la sala' : 'Otra vez';
 		$( 'menu' ).textContent = racing ? 'Volver a la sala' : 'Volver al menú';
@@ -502,10 +557,10 @@ async function init() {
 
 		$( 'track-list' ).replaceChildren( ...allTracks().map( ( t ) => {
 
-			const best = times[ t.id ]?.[ 0 ];
+			const best = times[ recordKey( t.id ) ]?.[ 0 ];
 			const pick = el( 'button', { className: 'pick', onclick() { setTrack( t ); goHome(); } },
 				drawTrack( newSvg(), t.path ),
-				el( 'span', {}, el( 'b', { textContent: t.name } ), el( 'small', { textContent: best ? `Récord: ${ seconds( best ) }` : 'Sin récord' } ) ) );
+				el( 'span', {}, el( 'b', { textContent: t.name } ), el( 'small', { textContent: ( best ? `Récord: ${ seconds( best ) }` : 'Sin récord' ) + ` (${ lapsText( lapCount() ) })` } ) ) );
 			if ( t.id === track.id ) pick.setAttribute( 'aria-current', 'true' );
 			const li = el( 'li', {}, pick );
 
@@ -513,7 +568,7 @@ async function init() {
 			if ( t !== DEFAULT_TRACK ) actions.append( el( 'button', { textContent: 'Editar', onclick: () => openEditor( t ) } ), sureButton( 'Borrar', () => deleteTrack( t ) ) );
 			if ( best ) actions.append( sureButton( 'Borrar récord', () => {
 
-				delete times[ t.id ];
+				delete times[ recordKey( t.id ) ];
 				save( 'tiempos2', times );
 				showTracks();
 
@@ -546,9 +601,8 @@ async function init() {
 	function deleteTrack( t ) {
 
 		tracks = tracks.filter( ( other ) => other !== t );
-		delete times[ t.id ];
+		forgetTimes( t.id );
 		save( 'pistas', tracks );
-		save( 'tiempos2', times );
 		if ( track.id === t.id ) setTrack( DEFAULT_TRACK );
 		showTracks();
 
@@ -605,8 +659,7 @@ async function init() {
 		// Si cambió el recorrido, los tiempos anteriores ya no valen.
 		if ( editing && JSON.stringify( editing.path ) !== JSON.stringify( next.path ) ) {
 
-			delete times[ next.id ];
-			save( 'tiempos2', times );
+			forgetTimes( next.id );
 
 		}
 
@@ -643,6 +696,7 @@ async function init() {
 			name: nick || 'Amigo', car, race: raceNumber,
 			// Quien manda decide la pista y avisa cuánto falta para salir.
 			track: room.isHost ? { id: track.id, name: track.name, path: track.path } : undefined,
+			laps: room.isHost ? laps : undefined,
 			left: racing && room.isHost ? ( countdown > 0 ? countdown : - raceTime ) : undefined,
 		} ), {
 			change: () => { if ( mode === 'lobby' ) drawLobby(); },
@@ -707,7 +761,7 @@ async function init() {
 		// Cada uno en su puesto, en el mismo orden en todos los teléfonos.
 		const place = [ room.id, ...room.peers.keys() ].sort().indexOf( room.id );
 		player.vehicle.reset( startPose( path, GRID[ place % 4 ], - 2.2 * ( ( place >> 2 ) % 2 ) ) );
-		player.progress = new Progress( path, LAPS );
+		player.progress = new Progress( path, lapCount() );
 		racing = true;
 		begin( wait );
 		sendPosition();
@@ -811,6 +865,7 @@ async function init() {
 				: ! isHost ? `Esperando a que ${ cleanName( host.info?.name ) } empiece`
 					: others.length ? 'Cuando estén todos, empieza la carrera' : 'Comparte el enlace para que entren tus amigos';
 		$( 'lobby-track' ).textContent = track.name;
+		drawLaps();
 		$( 'lobby-tracks' ).hidden = $( 'lobby-start' ).hidden = ! isHost;
 
 	}
@@ -877,6 +932,14 @@ async function init() {
 			input.onchange = () => onPick( input.value );
 
 		}
+
+	}
+
+	for ( const box of document.querySelectorAll( '.laps' ) ) {
+
+		const [ less, more ] = box.querySelectorAll( 'button' );
+		less.onclick = () => changeLaps( - 1 );
+		more.onclick = () => changeLaps( 1 );
 
 	}
 
@@ -1045,7 +1108,7 @@ async function init() {
 	window.addEventListener( 'pagehide', () => room?.send( 'bye', {} ) );
 	requestAnimationFrame( frame );
 
-	if ( TEST ) window.test = { get room() { return room; }, HANDLING, garage, changeCar, LEVELS, player, step, renderer, Bot, setTrack, startRace, showMenu, setLevel: ( l ) => { level = l; }, get cars() { return cars; }, get path() { return path; }, get mode() { return mode; } };
+	if ( TEST ) window.test = { controls, get room() { return room; }, HANDLING, garage, changeCar, LEVELS, player, step, renderer, Bot, setTrack, startRace, showMenu, setLevel: ( l ) => { level = l; }, get cars() { return cars; }, get path() { return path; }, get mode() { return mode; } };
 
 }
 

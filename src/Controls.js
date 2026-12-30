@@ -1,65 +1,50 @@
-// Se maneja solo con izquierda y derecha: apoyas el dedo en cualquier parte y lo
-// deslizas. En computadora, las flechas o A y D.
-const RANGE = 48;
-
+// Se maneja solo con izquierda y derecha: se mantiene apretado el lado de la
+// pantalla hacia el que se quiere girar. En computadora, las flechas o A y D.
 export class Controls {
 
-	constructor( zone, base, knob ) {
+	constructor( zone, left, right ) {
 
 		this.keys = {};
-		this.pointer = null;
-		this.x = 0;
-		this.base = base;
-		this.knob = knob;
+		this.pointers = new Map(); // dedo → -1 o 1, en el orden en que tocaron
+		this.left = left;
+		this.right = right;
 
 		window.addEventListener( 'keydown', ( e ) => { this.keys[ e.code ] = true; } );
 		window.addEventListener( 'keyup', ( e ) => { this.keys[ e.code ] = false; } );
 		window.addEventListener( 'blur', () => this.release() );
 
-		zone.addEventListener( 'pointerdown', ( e ) => {
+		const side = ( e ) => { this.pointers.set( e.pointerId, e.clientX < window.innerWidth / 2 ? - 1 : 1 ); this.draw(); };
+		const end = ( e ) => { this.pointers.delete( e.pointerId ); this.draw(); };
 
-			if ( this.pointer !== null ) return;
-			zone.setPointerCapture( e.pointerId );
-			this.pointer = e.pointerId;
-			this.origin = e.clientX;
-			base.style.top = e.clientY + 'px';
-			base.hidden = false;
-			this.move( e.clientX );
-
-		} );
-
-		zone.addEventListener( 'pointermove', ( e ) => { if ( e.pointerId === this.pointer ) this.move( e.clientX ); } );
-
-		const end = ( e ) => { if ( e.pointerId === this.pointer ) this.release(); };
+		zone.addEventListener( 'pointerdown', ( e ) => { zone.setPointerCapture( e.pointerId ); side( e ); } );
+		zone.addEventListener( 'pointermove', ( e ) => { if ( this.pointers.has( e.pointerId ) ) side( e ); } );
 		zone.addEventListener( 'pointerup', end );
 		zone.addEventListener( 'pointercancel', end );
 
 	}
 
-	move( clientX ) {
+	// Con dos dedos manda el último que tocó; al levantarlo, vuelve a mandar el otro.
+	get touch() { return [ ...this.pointers.values() ].at( - 1 ) ?? 0; }
 
-		// El centro sigue al dedo cuando se pasa del tope: cambiar de lado responde al instante.
-		this.origin = Math.min( clientX + RANGE, Math.max( clientX - RANGE, this.origin ) );
-		this.x = ( clientX - this.origin ) / RANGE;
-		this.base.style.left = this.origin + 'px';
-		this.knob.style.transform = `translateX(${ this.x * RANGE }px)`;
+	draw() {
+
+		this.left.classList.toggle( 'on', this.touch < 0 );
+		this.right.classList.toggle( 'on', this.touch > 0 );
 
 	}
 
 	release() {
 
-		this.pointer = null;
+		this.pointers.clear();
 		this.keys = {};
-		this.x = 0;
-		this.knob.style.transform = '';
-		this.base.hidden = true;
+		this.draw();
 
 	}
 
 	// -1 izquierda, 1 derecha
 	read() {
 
-		if ( this.pointer !== null ) return Math.abs( this.x ) < 0.08 ? 0 : this.x;
+		if ( this.touch ) return this.touch;
 		const k = this.keys;
 		return ( k.KeyD || k.ArrowRight ? 1 : 0 ) - ( k.KeyA || k.ArrowLeft ? 1 : 0 );
 
