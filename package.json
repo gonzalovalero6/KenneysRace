@@ -1,12 +1,12 @@
 {
   "name": "mini-carrera",
-  "version": "1.0.0",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "apk": "bash android/build.sh",
-    "web": "node build.mjs && mkdir -p docs && cp dist/index.html docs/index.html && touch docs/.nojekyll"
+    "web": "node build.mjs && mkdir -p docs && cp dist/index.html docs/index.html && touch docs/.nojekyll && node -p \"JSON.stringify({version:require('./package.json').version})\" > docs/version.json"
   },
   "dependencies": {
     "@fontsource/space-grotesk": "^6.0.2",

@@ -99,11 +99,27 @@ const newSvg = () => document.createElementNS( 'http://www.w3.org/2000/svg', 'sv
 const renderer = new THREE.WebGLRenderer( { antialias: true, powerPreference: 'high-performance' } );
 let pixelRatio = Math.min( window.devicePixelRatio, 2 );
 renderer.setPixelRatio( pixelRatio );
-renderer.setSize( window.innerWidth, window.innerHeight );
+let cameraRig = null;
+fitScreen();
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 $( 'stage' ).appendChild( renderer.domElement );
-window.addEventListener( 'resize', () => renderer.setSize( window.innerWidth, window.innerHeight ) );
+window.addEventListener( 'resize', fitScreen );
+window.addEventListener( 'orientationchange', () => setTimeout( fitScreen, 300 ) );
+setTimeout( fitScreen, 500 ); // el iPhone corrige sus medidas un momento después de abrir
+
+// En iPhone, innerHeight puede dejar fuera el borde inferior (desde el inicio del
+// teléfono o bajo la barra de Safari) y ahí se veía una franja: se usa el alto completo.
+function fitScreen() {
+
+	const probe = document.getElementById( 'full' );
+	const standalone = navigator.standalone === true && window.innerHeight > window.innerWidth;
+	const height = Math.max( window.innerHeight, probe.offsetHeight, standalone ? window.screen.height : 0 );
+	renderer.setSize( window.innerWidth, height );
+	cameraRig?.resize( window.innerWidth, height );
+	document.getElementById( 'zone' ).style.height = height + 'px';
+
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color( 0xadb2ba );
@@ -195,6 +211,8 @@ async function init() {
 	let track, path, world, scenery;
 
 	const cam = new Camera();
+	cameraRig = cam;
+	fitScreen();
 	cam.camera.far = 90;
 	cam.leadFactor = 0.15; // el auto va casi centrado, con un poco más de vista hacia adelante
 	cam.deadzoneRadius = 1.5;
@@ -202,7 +220,7 @@ async function init() {
 	cam.camera.zoom = ZOOM.menu;
 	cam.camera.updateProjectionMatrix();
 
-	const controls = new Controls( $( 'zone' ), $( 'left' ), $( 'right' ) );
+	const controls = new Controls( $( 'zone' ) );
 	const smoke = new SmokeTrails( scene );
 	const marks = new DriftMarks( scene, 'pendiente' );
 	const audio = new GameAudio();
@@ -1032,7 +1050,27 @@ async function init() {
 
 	function frame( now ) {
 
-		requestAnimationFrame( frame );
+		$( 'version' ).textContent = 'v' + VERSION;
+
+	// Abierta desde el inicio, la página puede quedar días en memoria: al volver a
+	// ella se busca si hay una versión nueva y se carga.
+	const checkVersion = async () => {
+
+		if ( document.visibilityState !== 'visible' || mode !== 'menu' || ! UPDATES || ! /^https?:$/.test( location.protocol ) || location.hostname.endsWith( '.invalid' ) ) return;
+
+		try {
+
+			const { version } = await ( await fetch( 'version.json', { cache: 'no-store' } ) ).json();
+			if ( ! version || version === VERSION || sessionStorage.getItem( 'version' ) === version || mode !== 'menu' ) return;
+			sessionStorage.setItem( 'version', version ); // un solo intento, para no recargar sin fin
+			location.reload();
+
+		} catch { /* sin conexión: se sigue con la que hay */ }
+
+	};
+	checkVersion();
+	document.addEventListener( 'visibilitychange', checkVersion );
+	requestAnimationFrame( frame );
 		const elapsed = Math.max( 0, now - previous ) / 1000;
 		previous = now;
 		if ( mode === 'tracks' || mode === 'editor' ) { audio.update( elapsed, 0, 0, 0 ); return; } // la escena está tapada

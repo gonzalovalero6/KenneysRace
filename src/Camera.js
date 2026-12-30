@@ -6,6 +6,13 @@ const _lookPoint = new THREE.Vector3();
 
 export class Camera {
 
+	resize( width, height ) {
+
+		this.camera.aspect = width / height;
+		this.camera.updateProjectionMatrix();
+
+	}
+
 	constructor() {
 
 		this.camera = new THREE.PerspectiveCamera( 40, window.innerWidth / window.innerHeight, 0.1, 60 );
@@ -46,12 +53,6 @@ export class Camera {
 			new THREE.Matrix4().makeBasis( this.camRightXZ, new THREE.Vector3( 0, 1, 0 ), this.camForwardXZ )
 		);
 
-		window.addEventListener( 'resize', () => {
-
-			this.camera.aspect = window.innerWidth / window.innerHeight;
-			this.camera.updateProjectionMatrix();
-
-		} );
 
 	}
 
